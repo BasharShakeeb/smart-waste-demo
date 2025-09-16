@@ -1,0 +1,1014 @@
+{% extends "base.html" %}
+
+{% block title %}واجهة السائق - Collect Me IoT{% endblock %}
+
+{% block content %}
+<!-- Mobile-First Driver Interface -->
+<div class="driver-interface">
+    <!-- Header -->
+    <header class="driver-header">
+        <div class="container-fluid">
+            <div class="row align-items-center">
+                <div class="col-6">
+                    <div class="driver-info">
+                        <div class="driver-avatar">
+                            {{ session.name[0] if session.name else 'S' }}
+                        </div>
+                        <div class="driver-details">
+                            <h6 class="mb-0">{{ session.name if session.name else 'السائق' }}</h6>
+                            <small class="text-muted">سائق نشط</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 text-end">
+                    <div class="driver-status">
+                        <span class="status-indicator online"></span>
+                        <span class="status-text">متصل</span>
+                    </div>
+                    <button class="btn btn-outline-light btn-sm" onclick="logout()">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="driver-nav">
+        <div class="nav-tabs">
+            <button class="nav-tab active" onclick="showTab('tasks')">
+                <i class="fas fa-tasks"></i>
+                <span>المهام</span>
+            </button>
+            <button class="nav-tab" onclick="showTab('map')">
+                <i class="fas fa-map"></i>
+                <span>الخريطة</span>
+            </button>
+            <button class="nav-tab" onclick="showTab('history')">
+                <i class="fas fa-history"></i>
+                <span>السجل</span>
+            </button>
+            <button class="nav-tab" onclick="showTab('profile')">
+                <i class="fas fa-user"></i>
+                <span>الملف</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="driver-content">
+        <!-- Tasks Tab -->
+        <div id="tasksTab" class="tab-content active">
+            <!-- Current Task -->
+            <div class="current-task-section">
+                <div class="card">
+                    <div class="card-header">
+                        <h6 class="mb-0">
+                            <i class="fas fa-play-circle"></i> المهمة الحالية
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        {% if tasks %}
+                            {% for task in tasks %}
+                            <div class="current-task">
+                                <div class="task-info">
+                                    <h5>{{ task.task_id }}</h5>
+                                    <p class="text-muted">مهمة جمع نفايات</p>
+                                    <div class="task-stats">
+                                        <div class="stat-item">
+                                            <span class="stat-number">{{ task.task_bins|length if task.task_bins else 0 }}</span>
+                                            <span class="stat-label">حاوية</span>
+                                        </div>
+                                        <div class="stat-item">
+                                            <span class="stat-number">{{ task.priority }}</span>
+                                            <span class="stat-label">أولوية</span>
+                                        </div>
+                                        <div class="stat-item">
+                                            <span class="stat-number">{{ task.scheduled_time.strftime('%H:%M') if task.scheduled_time else 'غير محدد' }}</span>
+                                            <span class="stat-label">وقت</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="task-actions">
+                                    {% if task.status == 'assigned' %}
+                                    <button class="btn btn-success btn-lg" onclick="startTask('{{ task.id }}')">
+                                        <i class="fas fa-play"></i> بدء المهمة
+                                    </button>
+                                    {% elif task.status == 'in_progress' %}
+                                    <button class="btn btn-warning btn-lg" onclick="pauseTask('{{ task.id }}')">
+                                        <i class="fas fa-pause"></i> إيقاف مؤقت
+                                    </button>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="no-tasks">
+                                <i class="fas fa-clipboard-list fa-3x text-muted mb-3"></i>
+                                <h6>لا توجد مهام حالية</h6>
+                                <p class="text-muted">ستظهر المهام الجديدة هنا عند تعيينها لك</p>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Task Bins List -->
+            {% if tasks %}
+            <div class="task-bins-section">
+                <div class="card">
+                    <div class="card-header">
+                        <h6 class="mb-0">
+                            <i class="fas fa-trash-alt"></i> حاويات المهمة
+                        </h6>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="bins-list">
+                            {% for task in tasks %}
+                                {% if task.task_bins %}
+                                    {% for task_bin in task.task_bins %}
+                                    <div class="bin-item" data-bin-id="{{ task_bin.bin.id }}">
+                                        <div class="bin-info">
+                                            <div class="bin-header">
+                                                <h6 class="bin-id">{{ task_bin.bin.bin_id }}</h6>
+                                                <span class="bin-status {{ task_bin.status }}">
+                                                    {% if task_bin.status == 'pending' %}
+                                                        <i class="fas fa-clock"></i> في الانتظار
+                                                    {% elif task_bin.status == 'collected' %}
+                                                        <i class="fas fa-check"></i> تم الجمع
+                                                    {% else %}
+                                                        <i class="fas fa-times"></i> تم التخطي
+                                                    {% endif %}
+                                                </span>
+                                            </div>
+                                            <p class="bin-location">{{ task_bin.bin.location }}</p>
+                                            <div class="bin-details">
+                                                <span class="fill-level">
+                                                    <i class="fas fa-chart-pie"></i> {{ task_bin.bin.fill_level }}%
+                                                </span>
+                                                <span class="distance">
+                                                    <i class="fas fa-map-marker-alt"></i> 1.2 كم
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div class="bin-actions">
+                                            {% if task_bin.status == 'pending' %}
+                                            <button class="btn btn-primary btn-sm" onclick="navigateToBin('{{ task_bin.bin.id }}')">
+                                                <i class="fas fa-directions"></i> تنقل
+                                            </button>
+                                            <button class="btn btn-success btn-sm" onclick="markBinCollected('{{ task.id }}', '{{ task_bin.bin.id }}')">
+                                                <i class="fas fa-check"></i> وصلت
+                                            </button>
+                                            {% elif task_bin.status == 'collected' %}
+                                            <button class="btn btn-outline-success btn-sm" disabled>
+                                                <i class="fas fa-check-circle"></i> مكتمل
+                                            </button>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Quick Actions -->
+            <div class="quick-actions">
+                <div class="row">
+                    <div class="col-6">
+                        <button class="btn btn-outline-primary w-100" onclick="refreshTasks()">
+                            <i class="fas fa-sync-alt"></i> تحديث
+                        </button>
+                    </div>
+                    <div class="col-6">
+                        <button class="btn btn-outline-info w-100" onclick="reportIssue()">
+                            <i class="fas fa-exclamation-triangle"></i> بلاغ
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Map Tab -->
+        <div id="mapTab" class="tab-content">
+            <div class="map-container">
+                <div class="map-header">
+                    <h6>خريطة المهام</h6>
+                    <div class="map-controls">
+                        <button class="btn btn-outline-primary btn-sm" onclick="centerMap()">
+                            <i class="fas fa-crosshairs"></i>
+                        </button>
+                        <button class="btn btn-outline-primary btn-sm" onclick="toggleMapLayers()">
+                            <i class="fas fa-layer-group"></i>
+                        </button>
+                    </div>
+                </div>
+                <div id="driverMap" class="map-view">
+                    <div class="map-placeholder">
+                        <i class="fas fa-map fa-3x text-muted mb-3"></i>
+                        <p>خريطة المهام</p>
+                        <small class="text-muted">ستظهر الحاويات والمسار هنا</small>
+                    </div>
+                </div>
+                <div class="map-legend">
+                    <div class="legend-item">
+                        <span class="legend-color" style="background: #e74c3c;"></span>
+                        <span>حاويات ممتلئة</span>
+                    </div>
+                    <div class="legend-item">
+                        <span class="legend-color" style="background: #f39c12;"></span>
+                        <span>حاويات نصف ممتلئة</span>
+                    </div>
+                    <div class="legend-item">
+                        <span class="legend-color" style="background: #27ae60;"></span>
+                        <span>حاويات فارغة</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- History Tab -->
+        <div id="historyTab" class="tab-content">
+            <div class="history-section">
+                <div class="card">
+                    <div class="card-header">
+                        <h6 class="mb-0">
+                            <i class="fas fa-history"></i> سجل المهام
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="history-filters">
+                            <div class="row">
+                                <div class="col-6">
+                                    <select class="form-select form-select-sm" id="historyFilter">
+                                        <option value="all">جميع المهام</option>
+                                        <option value="today">اليوم</option>
+                                        <option value="week">هذا الأسبوع</option>
+                                        <option value="month">هذا الشهر</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <select class="form-select form-select-sm" id="statusFilter">
+                                        <option value="all">جميع الحالات</option>
+                                        <option value="completed">مكتملة</option>
+                                        <option value="cancelled">ملغية</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="history-list">
+                            <!-- Sample history items -->
+                            <div class="history-item">
+                                <div class="history-info">
+                                    <h6>TASK-20240115-001</h6>
+                                    <p class="text-muted">15 حاوية - وسط المدينة</p>
+                                    <small class="text-success">
+                                        <i class="fas fa-check-circle"></i> مكتملة
+                                    </small>
+                                </div>
+                                <div class="history-details">
+                                    <div class="history-time">2024-01-15</div>
+                                    <div class="history-duration">2.5 ساعة</div>
+                                </div>
+                            </div>
+                            <div class="history-item">
+                                <div class="history-info">
+                                    <h6>TASK-20240114-002</h6>
+                                    <p class="text-muted">8 حاويات - الأحياء السكنية</p>
+                                    <small class="text-success">
+                                        <i class="fas fa-check-circle"></i> مكتملة
+                                    </small>
+                                </div>
+                                <div class="history-details">
+                                    <div class="history-time">2024-01-14</div>
+                                    <div class="history-duration">1.8 ساعة</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Profile Tab -->
+        <div id="profileTab" class="tab-content">
+            <div class="profile-section">
+                <div class="card">
+                    <div class="card-header">
+                        <h6 class="mb-0">
+                            <i class="fas fa-user"></i> الملف الشخصي
+                        </h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="profile-info">
+                            <div class="profile-avatar">
+                                {{ session.name[0] if session.name else 'S' }}
+                            </div>
+                            <div class="profile-details">
+                                <h5>{{ session.name if session.name else 'السائق' }}</h5>
+                                <p class="text-muted">{{ session.username if session.username else 'sarah@collectme.com' }}</p>
+                            </div>
+                        </div>
+                        
+                        <div class="profile-stats">
+                            <div class="stat-card">
+                                <div class="stat-icon">
+                                    <i class="fas fa-tasks"></i>
+                                </div>
+                                <div class="stat-info">
+                                    <div class="stat-number">24</div>
+                                    <div class="stat-label">مهمة مكتملة</div>
+                                </div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-icon">
+                                    <i class="fas fa-clock"></i>
+                                </div>
+                                <div class="stat-info">
+                                    <div class="stat-number">156</div>
+                                    <div class="stat-label">ساعة عمل</div>
+                                </div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-icon">
+                                    <i class="fas fa-star"></i>
+                                </div>
+                                <div class="stat-info">
+                                    <div class="stat-number">4.8</div>
+                                    <div class="stat-label">تقييم</div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="profile-actions">
+                            <button class="btn btn-outline-primary w-100 mb-2" onclick="editProfile()">
+                                <i class="fas fa-edit"></i> تعديل الملف
+                            </button>
+                            <button class="btn btn-outline-secondary w-100 mb-2" onclick="changePassword()">
+                                <i class="fas fa-key"></i> تغيير كلمة المرور
+                            </button>
+                            <button class="btn btn-outline-info w-100" onclick="contactSupport()">
+                                <i class="fas fa-headset"></i> الدعم الفني
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Bottom Action Bar -->
+    <div class="bottom-action-bar">
+        <div class="container-fluid">
+            <div class="row">
+                <div class="col-4">
+                    <button class="action-btn" onclick="emergencyCall()">
+                        <i class="fas fa-phone"></i>
+                        <span>طوارئ</span>
+                    </button>
+                </div>
+                <div class="col-4">
+                    <button class="action-btn" onclick="reportLocation()">
+                        <i class="fas fa-map-marker-alt"></i>
+                        <span>موقعي</span>
+                    </button>
+                </div>
+                <div class="col-4">
+                    <button class="action-btn" onclick="quickMessage()">
+                        <i class="fas fa-comment"></i>
+                        <span>رسالة</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+/* Mobile-First Driver Interface Styles */
+.driver-interface {
+    min-height: 100vh;
+    background: #f8f9fa;
+    padding-bottom: 80px; /* Space for bottom action bar */
+}
+
+.driver-header {
+    background: linear-gradient(135deg, #3498db, #2980b9);
+    color: white;
+    padding: 1rem;
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+}
+
+.driver-info {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.driver-avatar {
+    width: 45px;
+    height: 45px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 1.2rem;
+}
+
+.driver-status {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.status-indicator {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    animation: pulse 2s infinite;
+}
+
+.status-indicator.online {
+    background: #27ae60;
+}
+
+@keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.5; }
+    100% { opacity: 1; }
+}
+
+.driver-nav {
+    background: white;
+    border-bottom: 1px solid #e9ecef;
+    position: sticky;
+    top: 80px;
+    z-index: 999;
+}
+
+.nav-tabs {
+    display: flex;
+    justify-content: space-around;
+    padding: 0.5rem 0;
+}
+
+.nav-tab {
+    background: none;
+    border: none;
+    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    color: #6c757d;
+    transition: all 0.3s ease;
+    border-radius: 8px;
+}
+
+.nav-tab.active {
+    color: #3498db;
+    background: rgba(52, 152, 219, 0.1);
+}
+
+.nav-tab i {
+    font-size: 1.2rem;
+}
+
+.nav-tab span {
+    font-size: 0.8rem;
+    font-weight: 500;
+}
+
+.driver-content {
+    padding: 1rem;
+}
+
+.tab-content {
+    display: none;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+/* Current Task Styles */
+.current-task {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem;
+    background: linear-gradient(135deg, #f8f9fa, #e9ecef);
+    border-radius: 12px;
+    margin-bottom: 1rem;
+}
+
+.task-stats {
+    display: flex;
+    gap: 1rem;
+    margin-top: 0.5rem;
+}
+
+.stat-item {
+    text-align: center;
+}
+
+.stat-number {
+    display: block;
+    font-weight: bold;
+    color: #3498db;
+}
+
+.stat-label {
+    font-size: 0.8rem;
+    color: #6c757d;
+}
+
+.no-tasks {
+    text-align: center;
+    padding: 2rem;
+}
+
+/* Bin Items */
+.bin-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem;
+    border-bottom: 1px solid #e9ecef;
+    transition: all 0.3s ease;
+}
+
+.bin-item:last-child {
+    border-bottom: none;
+}
+
+.bin-item:hover {
+    background: rgba(52, 152, 219, 0.05);
+}
+
+.bin-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.bin-id {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.bin-status {
+    font-size: 0.8rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 12px;
+    font-weight: 500;
+}
+
+.bin-status.pending {
+    background: rgba(243, 156, 18, 0.1);
+    color: #f39c12;
+}
+
+.bin-status.collected {
+    background: rgba(39, 174, 96, 0.1);
+    color: #27ae60;
+}
+
+.bin-location {
+    margin: 0 0 0.5rem 0;
+    color: #6c757d;
+    font-size: 0.9rem;
+}
+
+.bin-details {
+    display: flex;
+    gap: 1rem;
+    font-size: 0.8rem;
+    color: #6c757d;
+}
+
+.bin-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+/* Map Styles */
+.map-container {
+    background: white;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.map-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem;
+    background: #f8f9fa;
+    border-bottom: 1px solid #e9ecef;
+}
+
+.map-view {
+    height: 300px;
+    background: #f8f9fa;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.map-placeholder {
+    text-align: center;
+    color: #6c757d;
+}
+
+.map-legend {
+    display: flex;
+    justify-content: space-around;
+    padding: 1rem;
+    background: #f8f9fa;
+    border-top: 1px solid #e9ecef;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+}
+
+.legend-color {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+}
+
+/* History Styles */
+.history-filters {
+    margin-bottom: 1rem;
+}
+
+.history-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem;
+    border-bottom: 1px solid #e9ecef;
+}
+
+.history-item:last-child {
+    border-bottom: none;
+}
+
+.history-details {
+    text-align: right;
+}
+
+.history-time {
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+.history-duration {
+    font-size: 0.8rem;
+    color: #6c757d;
+}
+
+/* Profile Styles */
+.profile-info {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 2rem;
+}
+
+.profile-avatar {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #3498db, #2980b9);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: bold;
+    font-size: 1.5rem;
+}
+
+.profile-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    margin-bottom: 2rem;
+}
+
+.stat-card {
+    background: #f8f9fa;
+    padding: 1rem;
+    border-radius: 12px;
+    text-align: center;
+}
+
+.stat-icon {
+    color: #3498db;
+    font-size: 1.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.stat-number {
+    font-size: 1.5rem;
+    font-weight: bold;
+    color: #2c3e50;
+}
+
+.stat-label {
+    font-size: 0.8rem;
+    color: #6c757d;
+}
+
+/* Quick Actions */
+.quick-actions {
+    margin-top: 1rem;
+}
+
+/* Bottom Action Bar */
+.bottom-action-bar {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: white;
+    border-top: 1px solid #e9ecef;
+    padding: 0.5rem 0;
+    z-index: 1000;
+}
+
+.action-btn {
+    background: none;
+    border: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.5rem;
+    color: #6c757d;
+    transition: all 0.3s ease;
+    border-radius: 8px;
+    width: 100%;
+}
+
+.action-btn:hover {
+    color: #3498db;
+    background: rgba(52, 152, 219, 0.1);
+}
+
+.action-btn i {
+    font-size: 1.2rem;
+}
+
+.action-btn span {
+    font-size: 0.7rem;
+    font-weight: 500;
+}
+
+/* Responsive Design */
+@media (min-width: 768px) {
+    .driver-interface {
+        max-width: 400px;
+        margin: 0 auto;
+        box-shadow: 0 0 20px rgba(0, 0, 0, 0.1);
+    }
+    
+    .driver-content {
+        padding: 1.5rem;
+    }
+    
+    .profile-stats {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+/* Button Styles */
+.btn {
+    border-radius: 8px;
+    font-weight: 500;
+    transition: all 0.3s ease;
+}
+
+.btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.btn-lg {
+    padding: 0.75rem 1.5rem;
+    font-size: 1rem;
+}
+
+.btn-sm {
+    padding: 0.375rem 0.75rem;
+    font-size: 0.8rem;
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Driver interface functions
+let currentTab = 'tasks';
+
+function showTab(tabName) {
+    // Hide all tabs
+    document.querySelectorAll('.tab-content').forEach(tab => {
+        tab.classList.remove('active');
+    });
+    
+    // Remove active class from all nav tabs
+    document.querySelectorAll('.nav-tab').forEach(tab => {
+        tab.classList.remove('active');
+    });
+    
+    // Show selected tab
+    document.getElementById(tabName + 'Tab').classList.add('active');
+    
+    // Add active class to selected nav tab
+    event.target.closest('.nav-tab').classList.add('active');
+    
+    currentTab = tabName;
+}
+
+function startTask(taskId) {
+    if (confirm('هل أنت متأكد من بدء هذه المهمة؟')) {
+        // Show loading state
+        const btn = event.target.closest('button');
+        const originalText = btn.innerHTML;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري البدء...';
+        btn.disabled = true;
+        
+        // Simulate API call
+        setTimeout(() => {
+            console.log('Starting task:', taskId);
+            alert('تم بدء المهمة بنجاح!');
+            location.reload();
+        }, 2000);
+    }
+}
+
+function pauseTask(taskId) {
+    if (confirm('هل تريد إيقاف المهمة مؤقتاً؟')) {
+        console.log('Pausing task:', taskId);
+        alert('تم إيقاف المهمة مؤقتاً');
+    }
+}
+
+function navigateToBin(binId) {
+    console.log('Navigating to bin:', binId);
+    alert('سيتم فتح التطبيق الملاحي للوصول إلى الحاوية');
+}
+
+function markBinCollected(taskId, binId) {
+    if (confirm('هل وصلت إلى هذه الحاوية؟')) {
+        // Show loading state
+        const btn = event.target.closest('button');
+        const originalText = btn.innerHTML;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري...';
+        btn.disabled = true;
+        
+        // Simulate API call
+        setTimeout(() => {
+            console.log('Marking bin as collected:', taskId, binId);
+            alert('تم تسجيل وصولك للحاوية!');
+            
+            // Update UI
+            const binItem = document.querySelector(`[data-bin-id="${binId}"]`);
+            if (binItem) {
+                const statusElement = binItem.querySelector('.bin-status');
+                statusElement.innerHTML = '<i class="fas fa-check"></i> تم الجمع';
+                statusElement.className = 'bin-status collected';
+                
+                const actionsElement = binItem.querySelector('.bin-actions');
+                actionsElement.innerHTML = '<button class="btn btn-outline-success btn-sm" disabled><i class="fas fa-check-circle"></i> مكتمل</button>';
+            }
+        }, 1500);
+    }
+}
+
+function refreshTasks() {
+    const btn = event.target.closest('button');
+    const originalText = btn.innerHTML;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري...';
+    btn.disabled = true;
+    
+    setTimeout(() => {
+        btn.innerHTML = originalText;
+        btn.disabled = false;
+        location.reload();
+    }, 2000);
+}
+
+function reportIssue() {
+    const issue = prompt('اكتب وصف المشكلة:');
+    if (issue) {
+        console.log('Reporting issue:', issue);
+        alert('تم إرسال البلاغ بنجاح');
+    }
+}
+
+function centerMap() {
+    console.log('Centering map on current location');
+    alert('سيتم تحديد موقعك الحالي على الخريطة');
+}
+
+function toggleMapLayers() {
+    console.log('Toggling map layers');
+    alert('سيتم تبديل طبقات الخريطة');
+}
+
+function editProfile() {
+    console.log('Opening profile edit');
+    alert('سيتم فتح نموذج تعديل الملف الشخصي');
+}
+
+function changePassword() {
+    const newPassword = prompt('أدخل كلمة المرور الجديدة:');
+    if (newPassword) {
+        console.log('Changing password');
+        alert('تم تغيير كلمة المرور بنجاح');
+    }
+}
+
+function contactSupport() {
+    console.log('Contacting support');
+    alert('سيتم فتح قناة الدعم الفني');
+}
+
+function emergencyCall() {
+    if (confirm('هل تريد الاتصال بالطوارئ؟')) {
+        console.log('Making emergency call');
+        alert('سيتم الاتصال بالطوارئ');
+    }
+}
+
+function reportLocation() {
+    console.log('Reporting current location');
+    alert('تم إرسال موقعك الحالي');
+}
+
+function quickMessage() {
+    const message = prompt('اكتب رسالتك السريعة:');
+    if (message) {
+        console.log('Sending quick message:', message);
+        alert('تم إرسال الرسالة');
+    }
+}
+
+function logout() {
+    if (confirm('هل تريد تسجيل الخروج؟')) {
+        window.location.href = '{{ url_for("logout") }}';
+    }
+}
+
+// Auto-refresh tasks every 30 seconds
+setInterval(() => {
+    if (currentTab === 'tasks') {
+        // Only refresh if on tasks tab
+        console.log('Auto-refreshing tasks...');
+    }
+}, 30000);
+
+// Handle back button
+window.addEventListener('popstate', function(event) {
+    // Handle browser back button
+    console.log('Back button pressed');
+});
+
+// Initialize driver interface
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('Driver interface initialized');
+    
+    // Check for notifications
+    if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+    }
+    
+    // Initialize geolocation
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(function(position) {
+            console.log('Current position:', position.coords);
+        });
+    }
+});
+</script>
+{% endblock %}
